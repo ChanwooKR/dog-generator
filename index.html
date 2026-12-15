@@ -1,0 +1,329 @@
+<title>DiT 강아지 생성기</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: a single working column. Controls on top, the picked image beside its four candidates, a timing ledger under them. */
+:root{
+  --bg:#f4f6f8; --panel:#ffffff; --fg:#17202a; --muted:#5b6672; --line:#d8dee5; --accent:#1f6f8b; --accent-ink:#ffffff; --pick:#e3f0f4; --bad:#a3302a;
+  --sans:"IBM Plex Sans KR","Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",system-ui,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#11161b;--panel:#1a2128;--fg:#e6ebf0;--muted:#97a3af;--line:#2e3943;--accent:#5bb3d1;--accent-ink:#0b1418;--pick:#16303a;--bad:#f08a80;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#11161b;--panel:#1a2128;--fg:#e6ebf0;--muted:#97a3af;--line:#2e3943;--accent:#5bb3d1;--accent-ink:#0b1418;--pick:#16303a;--bad:#f08a80;color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font:15px/1.6 var(--sans)}
+.wrap{max-width:920px;margin:0 auto;padding-block:24px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:18px}
+h1{font-size:1.5rem;margin:0;text-wrap:balance;letter-spacing:-.01em}
+.lead{margin:4px 0 0;color:var(--muted);max-width:70ch}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chip{font:500 .78rem/1 var(--mono);border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:6px 10px;color:var(--muted)}
+.chip b{color:var(--fg);font-weight:500}
+.controls{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px}
+.field{display:flex;flex-direction:column;gap:4px;min-width:0}
+.field label,.field .lab{font-size:.78rem;color:var(--muted);letter-spacing:.02em}
+select,input[type=number]{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:8px 10px;min-width:0}
+#breed{width:min(260px,100%)}
+#seed{width:110px;font-family:var(--mono)}
+.seedrow{display:flex;gap:6px}
+.seg{display:flex;border:1px solid var(--line);border-radius:7px;overflow:hidden}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg label{padding:8px 12px;cursor:pointer;font-size:.9rem;color:var(--fg)}
+.seg input:checked+label{background:var(--pick);color:var(--fg);font-weight:600}
+.seg input:focus-visible+label{outline:2px solid var(--accent);outline-offset:-2px}
+button{font:inherit;cursor:pointer;border-radius:7px;border:1px solid var(--line);background:var(--bg);color:var(--fg);padding:8px 12px}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#go{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600;padding:9px 20px;margin-left:auto}
+button:disabled{opacity:.5;cursor:default}
+.status{display:flex;flex-direction:column;gap:6px}
+.bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden}
+#fill{height:100%;width:0;background:var(--accent);transition:width .15s}
+#msg{font-size:.88rem;color:var(--muted);font-variant-numeric:tabular-nums}
+#msg.err{color:var(--bad)}
+.result{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:18px;align-items:start}
+.main{display:flex;flex-direction:column;gap:6px;min-width:0}
+.main canvas,.cand canvas{width:100%;max-width:100%;aspect-ratio:1;display:block;border-radius:8px;background:var(--line)}
+.cap{font-size:.85rem;color:var(--muted)}
+.cap b{color:var(--fg)}
+.side{display:flex;flex-direction:column;gap:12px;min-width:0}
+.cands{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.cand{display:flex;flex-direction:column;gap:4px;padding:5px;border:2px solid transparent;border-radius:10px}
+.cand.picked{border-color:var(--accent);background:var(--pick)}
+.cand .sc{font:500 .8rem/1.2 var(--mono);color:var(--muted);display:flex;justify-content:space-between}
+.cand.picked .sc{color:var(--fg)}
+table{width:100%;border-collapse:collapse;font-size:.88rem}
+td{padding:5px 0;border-bottom:1px solid var(--line)}
+td.n{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums}
+tr.tot td{font-weight:600;border-bottom:none}
+h2{font-size:.8rem;margin:0;color:var(--muted);font-weight:600;letter-spacing:.06em;text-transform:uppercase}
+.notes{font-size:.85rem;color:var(--muted);border-top:1px solid var(--line);padding-top:14px;display:flex;flex-direction:column;gap:6px;max-width:75ch}
+.notes p{margin:0}
+.field .chk{display:flex;align-items:center;gap:6px;padding:8px 0;font-size:.9rem;color:var(--fg)!important;letter-spacing:0!important;cursor:pointer}
+.chk input{accent-color:var(--accent);width:16px;height:16px}
+.cand{cursor:pointer}
+.cand:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.cand.shown:not(.picked){border-color:var(--line)}
+.traj{display:flex;flex-direction:column;gap:10px}
+.trajhead{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.trajhead p{margin:0;font-size:.85rem;color:var(--muted)}
+.tgrid{display:grid;grid-template-columns:auto repeat(4,minmax(0,1fr));gap:8px 10px;align-items:center}
+.tgrid .rl{font-size:.78rem;color:var(--muted);writing-mode:vertical-rl;transform:rotate(180deg);text-align:center}
+.tgrid figure{margin:0;display:flex;flex-direction:column;gap:3px;min-width:0}
+.tgrid canvas{width:100%;aspect-ratio:1;display:block;border-radius:6px;background:var(--line)}
+.tgrid figcaption{font:500 .74rem/1.3 var(--mono);color:var(--muted)}
+.tgrid figcaption b{color:var(--fg);font-weight:500}
+.tgrid .col{font:600 .78rem/1.2 var(--mono);color:var(--fg)}
+@media (max-width:640px){.result{grid-template-columns:1fr}#go{margin-left:0;width:100%}.tgrid figcaption{font-size:.66rem}}
+@media (prefers-reduced-motion:reduce){#fill{transition:none}}
+</style>
+<div class="wrap">
+  <header>
+    <h1>DiT 강아지 생성기</h1>
+    <p class="lead">경량화한 DiT-B 생성 모델이 이 브라우저 안에서 직접 돌아갑니다. 서버로 보내는 데이터는 없습니다. 후보 4장을 4스텝씩 만들고, 작은 판별기가 그중 하나를 고른 뒤, 작은 디코더(TAESD)로 이미지로 바꿉니다.</p>
+    <div class="chips">
+      <span class="chip">생성기 <b>INT8 145MB</b></span>
+      <span class="chip">판별기 <b>9.7MB</b></span>
+      <span class="chip">디코더 <b>4.9MB</b></span>
+      <span class="chip">스텝 <b>899·699·499·299</b></span>
+      <span class="chip">ImageNet 개 <b>120종</b></span>
+    </div>
+  </header>
+
+  <section class="controls" aria-label="생성 설정">
+    <div class="field"><label for="breed">견종</label><select id="breed"></select></div>
+    <div class="field"><label for="seed">시드</label>
+      <div class="seedrow"><input id="seed" type="number" min="0" max="999999" step="1" value="7"><button id="rnd" type="button">무작위</button></div>
+    </div>
+    <div class="field"><span class="lab">방식</span>
+      <div class="seg" role="radiogroup" aria-label="방식">
+        <input type="radio" name="mode" id="m4" value="4" checked><label for="m4">4장 중 고르기</label>
+        <input type="radio" name="mode" id="m1" value="1"><label for="m1">1장만</label>
+      </div>
+    </div>
+    <div class="field"><span class="lab">보기</span>
+      <label class="chk"><input type="checkbox" id="live" checked> 생성 과정 실시간으로 보기</label>
+    </div>
+    <button id="go" type="button">생성</button>
+  </section>
+
+  <section class="status" aria-live="polite">
+    <div class="bar" aria-hidden="true"><div id="fill"></div></div>
+    <div id="msg">처음 생성할 때 모델 파일 약 210MB(텍스트로 옮긴 160MB)를 내려받습니다. 아래는 미리 계산해 둔 예시입니다.</div>
+  </section>
+
+  <section class="result">
+    <div class="main">
+      <canvas id="big" width="256" height="256" aria-label="선택된 이미지"></canvas>
+      <div class="cap" id="bigcap"></div>
+    </div>
+    <div class="side">
+      <h2>후보와 판별기 점수</h2>
+      <div class="cands" id="cands"></div>
+      <h2>소요 시간</h2>
+      <table><tbody id="times"></tbody></table>
+    </div>
+  </section>
+
+  <section class="traj" aria-label="생성 과정">
+    <div class="trajhead"><h2>생성 과정 · <span id="trajname">후보 1</span></h2><p>후보 사진을 누르면 그 후보의 과정을 봅니다.</p></div>
+    <div class="tgrid" id="tgrid"></div>
+    <p class="cap" style="margin:0">위 줄은 각 스텝에 들어가는 입력, 아래 줄은 모델이 그 입력에서 바로 예측한 깨끗한 이미지입니다. 다음 스텝의 입력은 이 예측에 <b>새 노이즈를 다시 섞어</b> 만듭니다. 신호 비율은 입력 가운데 예측 이미지가 차지하는 몫(√ᾱ)입니다. 1스텝 예측은 아직 거의 노이즈라서, 이 단계에서 좋은 후보를 미리 고르기는 어렵습니다.</p>
+  </section>
+
+  <section class="notes">
+    <p>판별기 점수는 사람 평가로 학습한 품질 예측값입니다. 높을수록 자연스러운 사진일 가능성이 큽니다. 실험에서는 이렇게 고른 결과가 무작위 1장보다 좋다는 평가를 받았습니다(좋음 비율 0.73 → 0.88).</p>
+    <p>이 페이지는 브라우저의 CPU(WebAssembly)로 계산합니다. 같은 컴퓨터에서 네이티브로 돌리는 것보다 느립니다. 네이티브 4스레드 측정값은 4장 중 고르기 1.13초입니다.</p>
+    <p>같은 시드와 견종을 고르면 같은 그림이 나옵니다. 시드 7, golden retriever로 생성하면 위 예시와 거의 같아야 합니다.</p>
+    <p>생성 모델은 DiT-XL/2(Meta, CC-BY-NC 4.0)에서 만든 것이라 비상업 목적으로만 사용합니다.</p>
+  </section>
+</div>
+<script src="ort.wasm.min.js"></script>
+<script src="pipe.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const P = globalThis.DogPipe;
+let meta = null, sess = null, example = null, busy = false;
+const fmt = s => s < 10 ? s.toFixed(2) + "초" : s.toFixed(1) + "초";
+const tick = () => new Promise(r => setTimeout(r, 0));
+function setMsg(t, err) { $("msg").textContent = t; $("msg").classList.toggle("err", !!err); }
+function setFill(f) { $("fill").style.width = Math.round(100 * Math.max(0, Math.min(1, f))) + "%"; }
+
+function drawData(cv, img) { const ctx = cv.getContext("2d"); ctx.putImageData(new ImageData(P.toRGBA(img), 256, 256), 0, 0); }
+function drawURL(cv, url) { const im = new Image(); im.onload = () => cv.getContext("2d").drawImage(im, 0, 0, 256, 256); im.src = url; }
+function candCards(n) {
+  const box = $("cands"); box.innerHTML = "";
+  for (let i = 0; i < n; i++) {
+    const d = document.createElement("div"); d.className = "cand"; d.tabIndex = 0; d.setAttribute("role", "button");
+    d.setAttribute("aria-label", `후보 ${i + 1}의 생성 과정 보기`);
+    d.innerHTML = `<canvas width="256" height="256"></canvas><div class="sc"><span>후보 ${i + 1}</span><span>-</span></div>`;
+    d.onclick = () => showTraj(i);
+    d.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); showTraj(i); } };
+    box.appendChild(d);
+  }
+  return [...box.children];
+}
+
+// Step-by-step view. traj = {kind: "urls", frames[c][8]} for the example, or {kind: "lat", recs[c][8], cache} after a run.
+let traj = null, trajToken = 0;
+function buildTrajGrid() {
+  const g = $("tgrid"); let h = `<span></span>`;
+  meta.ts.forEach((t, k) => { h += `<span class="col">스텝 ${k + 1} · t=${t}</span>`; });
+  h += `<span class="rl">입력</span>`;
+  meta.ts.forEach((t, k) => { h += `<figure><canvas width="256" height="256" id="tf${2 * k}"></canvas><figcaption>${k === 0 ? "초기 노이즈" : "새 노이즈 섞음"}<br>신호 비율 <b>${Math.sqrt(meta.ab[k]).toFixed(3)}</b></figcaption></figure>`; });
+  h += `<span class="rl">예측</span>`;
+  meta.ts.forEach((t, k) => { h += `<figure><canvas width="256" height="256" id="tf${2 * k + 1}"></canvas><figcaption>${k === 3 ? "<b>최종 결과</b>" : k + 1 + "스텝 예측"}</figcaption></figure>`; });
+  g.innerHTML = h;
+}
+// The wasm sessions take one run at a time: clicks during a run are remembered and served when it ends.
+let trajRun = Promise.resolve();
+function showTraj(c, force) {
+  if (!traj) return Promise.resolve();
+  if (busy && !force && traj.kind === "lat" && !traj.ready) { traj.pending = c; return Promise.resolve(); }
+  trajRun = trajRun.then(() => drawTraj(c)).catch(e => console.error(e));
+  return trajRun;
+}
+async function drawTraj(c) {
+  if (!traj) return;
+  const tok = ++trajToken;
+  $("trajname").textContent = "후보 " + (c + 1);
+  [...$("cands").children].forEach((d, i) => d.classList.toggle("shown", i === c));
+  for (let f = 0; f < 8; f++) $("tf" + f).getContext("2d").clearRect(0, 0, 256, 256);
+  if (traj.kind === "urls") { traj.frames[c].forEach((u, f) => drawURL($("tf" + f), u)); return; }
+  const cache = traj.cache[c] || (traj.cache[c] = []);
+  for (let f = 0; f < 8; f++) {
+    if (tok !== trajToken) return;
+    if (!cache[f]) { cache[f] = await P.decode(ort, sess.taesd, traj.recs[c][f]); await tick(); }
+    if (tok !== trajToken) return;
+    drawData($("tf" + f), cache[f]);
+  }
+}
+function showScores(cards, scores, pick) {
+  cards.forEach((c, i) => { c.classList.toggle("picked", i === pick); c.querySelector(".sc span:last-child").textContent = scores ? (i === pick ? "선택 " : "") + scores[i].toFixed(2) : "-"; });
+}
+function showTimes(rows) {
+  $("times").innerHTML = rows.map(([k, v, tot]) => `<tr${tot ? ' class="tot"' : ""}><td>${k}</td><td class="n">${v}</td></tr>`).join("");
+}
+
+// Model files are shipped as base64 text parts (the host serves no raw binary type); each model is rebuilt and checked by SHA-256.
+function unb64(s) { const bin = atob(s.trim()), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
+async function fetchText(url, onBytes) {
+  const r = await fetch(url); if (!r.ok) throw new Error(url + " 응답 " + r.status);
+  const reader = r.body.getReader(), dec = new TextDecoder(), parts = [];
+  for (;;) { const { done, value } = await reader.read(); if (done) break; parts.push(dec.decode(value, { stream: true })); onBytes(value.length); }
+  parts.push(dec.decode()); return parts.join("");
+}
+const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join("");
+async function fetchModel(m, onBytes) {
+  const out = new Uint8Array(m.bytes), jobs = m.parts.map(p => p[0]); let next = 0, filled = 0;
+  const offs = []; { let o = 0; for (let i = 0; i < jobs.length; i++) { offs.push(o); o += Math.floor(m.parts[i][1] / 4) * 3; } }
+  async function worker() {
+    while (next < jobs.length) { const i = next++; const u = unb64(await fetchText(jobs[i], onBytes)); out.set(u, offs[i]); filled += u.length; }
+  }
+  await Promise.all([worker(), worker(), worker()]);
+  if (filled !== m.bytes) throw new Error("모델 파일 크기가 맞지 않습니다");
+  if (crypto && crypto.subtle && hex(await crypto.subtle.digest("SHA-256", out)) !== m.sha256) throw new Error("받은 모델 파일이 원본과 다릅니다. 새로고침해 주세요");
+  return out;
+}
+
+async function loadModels() {
+  const t0 = performance.now(), total = meta.dl_bytes; let got = 0;
+  const prog = n => { got += n; setFill(got / total); setMsg(`모델 내려받는 중 ${(got / 1e6).toFixed(0)} / ${(total / 1e6).toFixed(0)}MB`); };
+  const gen = await fetchModel(meta.models.gen, prog), jb = await fetchModel(meta.models.judge, prog), tb = await fetchModel(meta.models.taesd, prog);
+  const tDl = (performance.now() - t0) / 1e3, t1 = performance.now();
+  setMsg("모델 준비하는 중 (WebAssembly)"); await tick();
+  ort.env.wasm.wasmPaths = "./"; ort.env.wasm.simd = true;
+  ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
+  const opt = { executionProviders: ["wasm"], graphOptimizationLevel: "all" };
+  const s = { gen: await ort.InferenceSession.create(gen, opt) };
+  s.judge = await ort.InferenceSession.create(jb, opt);
+  s.taesd = await ort.InferenceSession.create(tb, opt);
+  s.load = { dl: tDl, init: (performance.now() - t1) / 1e3, threads: ort.env.wasm.numThreads };
+  return s;
+}
+
+async function generate() {
+  if (busy) return; busy = true; $("go").disabled = true;
+  try {
+    trajToken++; await trajRun;   // let a step-view decode that is still running finish first
+    if (!sess) sess = await loadModels();
+    const j = +$("breed").value, seed = Math.max(0, Math.floor(+$("seed").value || 0)), K = +document.querySelector("input[name=mode]:checked").value;
+    trajToken++;
+    const cards = candCards(K), noise = P.makeNoise(seed, K), cands = [], recs = [], live = $("live").checked;
+    traj = { kind: "lat", recs, cache: [], ready: false };
+    $("bigcap").textContent = ""; $("big").getContext("2d").clearRect(0, 0, 256, 256);
+    const t0 = performance.now(); let tPrev = 0;   // time spent drawing the live step view, excluded from the measured times
+    for (let c = 0; c < K; c++) {
+      recs.push([]); traj.cache[c] = [];
+      if (live) { for (let f = 0; f < 8; f++) $("tf" + f).getContext("2d").clearRect(0, 0, 256, 256);
+        $("trajname").textContent = `후보 ${c + 1} · 생성 중`; [...$("cands").children].forEach((d, i) => d.classList.toggle("shown", i === c)); }
+      cands.push(await P.genOne(ort, sess.gen, meta, j, noise[c], async (k, ph) => {
+        const f = 2 * k + (ph === "out" ? 1 : 0);
+        if (ph === "out") setFill((c * 4 + k + 1) / (K * 4));
+        setMsg(`후보 ${c + 1}/${K} · 스텝 ${k + 1}/4 ${ph === "in" ? "계산 중" : "완료"}`);
+        if (live) {   // main view shows the current state: the step's input (noise), then the model's clean-image prediction
+          const tp = performance.now(), d = await P.decode(ort, sess.taesd, recs[c][f]);
+          traj.cache[c][f] = d; drawData($("big"), d); drawData($("tf" + f), d);
+          $("bigcap").innerHTML = `후보 ${c + 1}/${K} · 스텝 ${k + 1}/4 · ` + (ph === "in"
+            ? `<b>입력</b> t=${meta.ts[k]} (${k === 0 ? "초기 노이즈" : "예측에 새 노이즈를 섞음"}, 신호 비율 ${Math.sqrt(meta.ab[k]).toFixed(3)})`
+            : `<b>${k === 3 ? "최종 결과" : "깨끗한 이미지 예측"}</b>`);
+          tPrev += performance.now() - tp;
+        }
+        await tick();
+      }, recs[c]));
+      if (live) drawData(cards[c].querySelector("canvas"), traj.cache[c][7]);
+    }
+    const tGen = (performance.now() - t0 - tPrev) / 1e3; let t1 = performance.now();
+    let scores = null, pick = 0;
+    if (K > 1) { setMsg("판별기가 고르는 중"); await tick(); scores = await P.judge(ort, sess.judge, j, cands); pick = scores.indexOf(Math.max(...scores)); }
+    const tJ = (performance.now() - t1) / 1e3; t1 = performance.now();
+    setMsg("이미지로 바꾸는 중"); await tick();
+    const img = await P.decode(ort, sess.taesd, cands[pick]);
+    const tD = (performance.now() - t1) / 1e3, tAll = (performance.now() - t0 - tPrev) / 1e3;
+    drawData($("big"), img); drawData(cards[pick].querySelector("canvas"), img);
+    $("bigcap").innerHTML = `<b>${meta.breeds[j]}</b> · 시드 ${seed} · ${K > 1 ? "후보 " + (pick + 1) + " 선택" : "1장 생성"}`;
+    showScores(cards, scores, pick);
+    showTimes([
+      ["모델 내려받기 (처음 한 번)", fmt(sess.load.dl)], ["모델 준비 (처음 한 번)", fmt(sess.load.init)],
+      [`생성 ${K}장 × 4스텝`, fmt(tGen)], ["판별기", K > 1 ? fmt(tJ) : "-"], ["디코더 (TAESD)", fmt(tD)],
+      [`합계 · ${sess.load.threads}스레드`, fmt(tAll), true]].concat(live ? [["과정 그리기 (합계에서 뺌)", fmt(tPrev / 1e3)]] : []));
+    let note = `완료 · ${fmt(tAll)}`;
+    if (example && K === 4 && seed === example.seed && j === example.j) {
+      const d = Math.max(...scores.map((v, i) => Math.abs(v - example.scores[i])));
+      note += pick === example.pick && d < 0.05 ? ` · 예시와 일치 (점수 차 최대 ${d.toFixed(4)})` : ` · 예시와 다름 (점수 차 최대 ${d.toFixed(3)})`;
+    }
+    setFill(1); setMsg(note);
+    traj.cache[pick][7] = img;
+    setMsg(note + " · 생성 과정 그리는 중"); await showTraj(pick, true);
+    if (K > 1) { setMsg(note + " · 나머지 후보 그리는 중"); await tick(); }
+    for (let c = 0; c < K; c++) if (c !== pick && !traj.cache[c][7]) {
+      const d = await P.decode(ort, sess.taesd, cands[c]); traj.cache[c][7] = d; drawData(cards[c].querySelector("canvas"), d);
+    }
+    traj.ready = true;
+    if (traj.pending != null && traj.pending !== pick) await showTraj(traj.pending, true);
+    setMsg(note);
+  } catch (e) {
+    console.error(e); sess = sess && sess.gen ? sess : null;
+    setMsg("실행하지 못했습니다: " + (e && e.message ? e.message : e), true);
+  } finally { busy = false; $("go").disabled = false; }
+}
+
+(async () => {
+  try {
+    meta = await (await fetch("meta.json")).json();
+    $("breed").innerHTML = meta.breeds.map((b, i) => `<option value="${i}">${b}</option>`).join("");
+    $("breed").value = "56";
+    example = await (await fetch("example.json")).json();
+    $("breed").value = String(example.j); $("seed").value = example.seed;
+    const cards = candCards(4);
+    example.imgs.forEach((u, i) => drawURL(cards[i].querySelector("canvas"), u));
+    drawURL($("big"), example.imgs[example.pick]);
+    showScores(cards, example.scores, example.pick);
+    $("bigcap").innerHTML = `<b>${example.breed}</b> · 시드 ${example.seed} · 후보 ${example.pick + 1} 선택 · 미리 계산한 예시`;
+    buildTrajGrid();
+    traj = { kind: "urls", frames: example.frames }; showTraj(example.pick);
+    showTimes([["네이티브 측정 (4스레드)", "", false], ["생성 4장 × 4스텝", "1.00초"], ["판별기", "0.004초"], ["디코더 (TAESD)", "0.07초"], ["합계", "1.13초", true]]);
+  } catch (e) { setMsg("설정 파일을 읽지 못했습니다: " + e.message, true); }
+  if (typeof ort === "undefined") { setMsg("실행 엔진(onnxruntime-web)을 불러오지 못했습니다.", true); $("go").disabled = true; }
+})();
+$("go").onclick = generate;
+$("rnd").onclick = () => { $("seed").value = Math.floor(Math.random() * 1e6); };
+</script>
